@@ -12,6 +12,7 @@ This project was developed as a beginner-friendly introduction to building RAG a
 - Reuse the last selected PDF
 - Automatic fallback to other Gemini models
 - API error handling
+- Conversation history maintained
 
 ## ⚙️ How It Works
 
@@ -108,7 +109,6 @@ HF_HUB_DISABLE_SYMLINKS_WARNING=1
 ## ⚠️ Limitations
 
 - Scanned (image-only) PDFs are not supported
-- No conversation history between questions
 
 ## 📚 Learning Outcomes
 
