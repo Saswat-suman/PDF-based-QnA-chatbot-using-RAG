@@ -66,9 +66,9 @@ def load_chunks(pdf_path: str) -> list:
                 "chunk_index": chunk_index + 1,
             }
             documents.append(Document(page_content=chunk, metadata=metadata))
-        if not documents:
-            print(f"No text found on page {page_number + 1}. Skipping.")
-        return documents
+    if not documents:
+        print(f"No text found on page {page_number + 1}. Skipping.")
+    return documents
 
 # Function to build or load a vector store for the PDF chunks
 def build_vector_store(pdf_path: str, documents: list) -> Chroma:
@@ -92,20 +92,36 @@ def build_vector_store(pdf_path: str, documents: list) -> Chroma:
     return vector_store
 
 # Function to ask a question and get an answer using the vector store and Gemini model
-def ask(client, vector_store, question: str, k: int = 4) -> str:
-    retrieved = vector_store.similarity_search(question, k=k)
+def ask(client, vector_store, question: str, history: list, k: int = 4) -> str:
+    recent = history[-5:]
+    chat = "\n".join(
+        f"user: {h['question']}\nassistant: {h['answer']}" for h in recent
+    )
+
+     # Include the previous question so follow-ups retrieve relevant chunks
+    query = f"{recent[-1]['question']} {question}" if recent else question
+    retrieved = vector_store.similarity_search(query, k=k)
+
     context = "\n\n".join(
         f"[Page {d.metadata['page_number']}]\n{d.page_content}" for d in retrieved
     )
     prompt = f"""You are a helpful assistant answering questions about a pdf document.
-    use ONLY the context below to answer the question. 
+    use ONLY the context below to answer the question.
+    Previous conversation (use it only to understand what the question refers to):
+{chat} 
     If the context does not contain the answer, say "I don't have the context to answer that question."
     Context:
 {context}
 Question: {question}
 Answer:"""
-    response = client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
-    return response.text or "No answer returned."
+    for model in [GEMINI_MODEL, "gemini-3.5-flash", "gemini-3.8-flash"]:
+        try:
+            response = client.models.generate_content(model=model, contents=prompt)
+            return response.text or "No answer returned."
+        except Exception as e:
+            print(f"Error with model {model}: {e}")
+            continue
+    raise RuntimeError("All models failed. Please try again later.")
 
 
 # checking for existing pdf data
@@ -133,19 +149,21 @@ def main():
     vector_store = build_vector_store(pdf_path, load_chunks(pdf_path))
 
     print("You can now ask questions about the PDF. Type 'exit' to quit.")
+    history = []
     while True:
         question = input("You: ").strip()
         if not question:
             print("Please enter a question.")
             continue
-        if question.lower() in ["exit", "quit"]:
+        if question.lower() in ["exit", "quit", "q"]:
             print("Exiting. Goodbye!")
             break
         try:
-            answer = ask(client, vector_store, question)
+            answer = ask(client, vector_store, question, history)
         except Exception as e:
             print(f"Error: {e}")
             continue
+        history.append({"question": question, "answer": answer})
         print(f"Chatbot: ", textwrap.fill(answer, width=80))
 
 if __name__ == "__main__":
