@@ -1,0 +1,4 @@
+.env
+venv/
+rag_chroma_db/
+last_pdf.txt
